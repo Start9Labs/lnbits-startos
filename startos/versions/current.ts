@@ -1,18 +1,18 @@
 import { VersionInfo } from '@start9labs/start-sdk'
 
 export const current = VersionInfo.of({
-  version: '1.7.1:3',
+  version: '1.7.1:4',
   releaseNotes: {
     en_US:
-      'Maintenance release: removes unused tools from the service image. LNbits itself is unchanged.',
+      'Lightning addresses and Nostr zaps now work with the Core Lightning backend.',
     es_ES:
-      'Versión de mantenimiento: elimina herramientas no utilizadas de la imagen del servicio. LNbits no cambia.',
+      'Las direcciones Lightning y los zaps de Nostr ahora funcionan con el backend Core Lightning.',
     de_DE:
-      'Wartungsversion: entfernt ungenutzte Werkzeuge aus dem Dienst-Image. LNbits selbst bleibt unverändert.',
+      'Lightning-Adressen und Nostr-Zaps funktionieren jetzt mit dem Core-Lightning-Backend.',
     pl_PL:
-      'Wydanie konserwacyjne: usuwa nieużywane narzędzia z obrazu usługi. Samo LNbits pozostaje bez zmian.',
+      'Adresy Lightning i zapy Nostr działają teraz z backendem Core Lightning.',
     fr_FR:
-      'Version de maintenance : supprime des outils inutilisés de l’image du service. LNbits lui-même est inchangé.',
+      'Les adresses Lightning et les zaps Nostr fonctionnent désormais avec le backend Core Lightning.',
   },
   migrations: {},
 })
