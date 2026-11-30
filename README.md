@@ -48,6 +48,8 @@ The image is upstream's with `sqlite3` added, since the package drives LNbits' o
 
 The build upgrades Debian's `ca-certificates` to distrust the compromised eMudhra certificate chains. It also replaces the Pillow in LNbits' `/app/.venv` with a release that fixes CVE-2026-112900, CVE-2026-112393 and CVE-2026-112403.
 
+It also patches LNbits' `lnbits/wallets/clnrest.py` so the Core Lightning backend (`CLNRestWallet`) requests a description hash (`deschashonly`) for Lightning address and zap invoices, as upstream's unmerged lnbits/lnbits#4397 does.
+
 One oneshot, `sync-funding-settings`, runs before the daemon — see [File Models](#file-models).
 
 ## Volume and Data Layout

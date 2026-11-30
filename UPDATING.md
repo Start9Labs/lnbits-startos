@@ -32,6 +32,8 @@ gh api -H 'Accept: application/vnd.github.raw' "repos/lnbits/lnbits/contents/uv.
 
 Once the lock and both architecture images' `/app/.venv` contain a version at or above the override's floor, delete the install line. Its upper bound would otherwise downgrade a newer upstream version.
 
+The `sed` at the top of `Dockerfile` adds `deschashonly` to `CLNRestWallet.create_invoice` (lnbits/lnbits#4397). If the selected tag's `lnbits/wallets/clnrest.py` already sends it, delete the patch and close #95; otherwise keep it, and if its `grep` fails the build, re-anchor the `sed` on the new line.
+
 Reset Password hashes with the `bcrypt` in `/app/.venv`; confirm the new tag's `uv.lock` still carries it.
 
 Then read `check_funding_source` in the new version's `lnbits/app.py`. `fundingSourceMaxRetries` and `waitingRestartMs` in `startos/utils.ts` are derived from its retry budget (`funding_source_max_retries`) and its back-off (`min(0.25 * 2**n, 60)` seconds); if either changed, re-derive them. `main` sets the budget as `FUNDING_SOURCE_MAX_RETRIES`, which works only while LNbits lists the field among its read-only settings (`ReadOnlySettings` in `lnbits/settings.py`); if the field stops being read-only, the database row overrides the environment and `sync-funding-settings` has to pin it as well.
