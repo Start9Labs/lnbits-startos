@@ -1,4 +1,5 @@
 import { T } from '@start9labs/start-sdk'
+import { access } from 'fs/promises'
 import { sdk } from './sdk'
 
 export const uiPort = 5000
@@ -67,3 +68,29 @@ export const mainMounts = sdk.Mounts.of().mountVolume({
   subpath: null,
   type: 'directory',
 })
+
+export async function superUserPending(effects: T.Effects) {
+  try {
+    await access(sdk.volumes.main.subpath('database.sqlite3'))
+  } catch {
+    return true
+  }
+  return (
+    (await sdk.SubContainer.withTemp(
+      effects,
+      { imageId: 'lnbits' },
+      mainMounts,
+      'super-user-check',
+      async (subc) =>
+        (
+          await subc.exec([
+            'sqlite3',
+            db,
+            "select json_extract(a.extra, '$.provider') from accounts a join system_settings s on a.id = json_extract(s.value, '$') where s.id = 'super_user' and s.tag = 'core';",
+          ])
+        ).stdout
+          .toString()
+          .trim(),
+    )) === 'env'
+  )
+}

@@ -33,6 +33,18 @@ const dict = {
   'Sign Out All Sessions': 29,
   'Also sign out every browser and app signed in to LNbits by replacing the key that signs their sessions, then restart LNbits. Wallet API keys keep working; regenerate any that may have leaked in LNbits. Extensions that use this key break for data made before the change: Zapwall receipts and Tunnel Me Out client notes stop verifying.': 30,
   'The new Super User password is below. Every session was signed out and LNbits is restarting.': 31,
+  'Create Super User': 32,
+  'Create the LNbits super user (admin) account with a generated password': 33,
+  'LNbits is not ready yet. Wait for its Web Interface health check to pass, then run this action again.': 34,
+  'Super User Exists': 35,
+  'The super user has already been created. Run Reset Password if you have lost its password.': 36,
+  'LNbits could not create the super user: ${error}': 37,
+  'Super User Created': 38,
+  'Sign in to LNbits with these credentials. The password is shown once; Reset Password generates a new one.': 39,
+  Username: 40,
+  Password: 41,
+  'Create the super user to sign in to LNbits': 42,
+  'The super user has not been created yet. Run Create Super User instead.': 43,
 } as const
 
 /**

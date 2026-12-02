@@ -1,7 +1,7 @@
 import { utils } from '@start9labs/start-sdk'
 import { i18n } from '../i18n'
 import { sdk } from '../sdk'
-import { authKeyFile, db, mainMounts } from '../utils'
+import { authKeyFile, db, mainMounts, superUserPending } from '../utils'
 
 const { InputSpec, Value } = sdk
 
@@ -37,9 +37,15 @@ export const resetPassword = sdk.Action.withInput(
 
   // the execution function
   async ({ effects, input }) => {
+    if (await superUserPending(effects))
+      throw new Error(
+        i18n(
+          'The super user has not been created yet. Run Create Super User instead.',
+        ),
+      )
     const newPassword = utils.getDefaultString({
-      charset: 'a-z,A-Z,1-9,+,/',
-      len: 22,
+      charset: 'a-z,A-Z,0-9',
+      len: 32,
     })
     await sdk.SubContainer.withTemp(
       effects,
@@ -50,7 +56,7 @@ export const resetPassword = sdk.Action.withInput(
         const superuserAccountId = await subc.execFail([
           'sqlite3',
           db,
-          "select value from system_settings where id = 'super_user';",
+          "select json_extract(value, '$') from system_settings where id = 'super_user' and tag = 'core';",
         ])
 
         const newPasswordHash = await subc.execFail([
@@ -64,7 +70,7 @@ export const resetPassword = sdk.Action.withInput(
         await subc.execFail([
           'sqlite3',
           db,
-          `update accounts set password_hash = \"${newPasswordHash.stdout.toString().trimEnd()}\", updated_at = ${currentTime.stdout.toString().trimEnd()} where id = ${superuserAccountId.stdout.toString().trimEnd()};`,
+          `update accounts set password_hash = \"${newPasswordHash.stdout.toString().trimEnd()}\", updated_at = ${currentTime.stdout.toString().trimEnd()} where id = '${superuserAccountId.stdout.toString().trimEnd()}';`,
         ])
 
         if (input.signOutAll) {

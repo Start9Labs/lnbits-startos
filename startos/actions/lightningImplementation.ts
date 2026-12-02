@@ -2,6 +2,7 @@ import { access, rm } from 'fs/promises'
 import { envFile } from '../fileModels/env'
 import { i18n } from '../i18n'
 import { sdk } from '../sdk'
+import { createSuperUser } from './createSuperUser'
 
 const { InputSpec, Value } = sdk
 
@@ -71,6 +72,9 @@ export const setLnImplementation = sdk.Action.withInput(
           ),
         )
         await rm('/media/startos/volumes/main/database.sqlite3')
+        await sdk.action.createOwnTask(effects, createSuperUser, 'important', {
+          reason: i18n('Create the super user to sign in to LNbits'),
+        })
       }
     } catch (error) {
       console.log(i18n('DB has not been initialized'))

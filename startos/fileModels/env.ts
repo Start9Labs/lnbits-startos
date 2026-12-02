@@ -10,6 +10,7 @@ export const shape = z
     FORWARDED_ALLOW_IPS: z.literal(proxyIps).catch(proxyIps),
     DEBUG: z.enum(['true', 'false']).optional().catch('false'),
     AUTH_ALLOWED_METHODS: z.string().catch('username-password'),
+    FIRST_INSTALL_TOKEN: z.string().optional().catch(undefined),
     LNBITS_ALLOWED_USERS: z.string().optional().catch(''),
     LNBITS_ADMIN_USERS: z.string().optional().catch(''),
     LNBITS_ADMIN_EXTENSIONS: z.string().optional().catch('ngrok, admin'),

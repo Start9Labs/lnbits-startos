@@ -242,10 +242,10 @@ export const main = sdk.setupMain(async ({ effects }) => {
         fn: async (_, abort) => {
           // Core Lightning refusing LNbits sends it to VoidWallet, unretried.
           while (
-            configuredLnImplementation === 'CLNRestWallet' &&
             !abort.aborted &&
             (nodeAddressPending ||
-              !(await nodeIsReady(effects, fundingNodes.CLNRestWallet)))
+              (configuredLnImplementation === 'CLNRestWallet' &&
+                !(await nodeIsReady(effects, fundingNodes.CLNRestWallet))))
           )
             await new Promise((r) => setTimeout(r, 5_000))
           return {
@@ -282,7 +282,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
             closedSince = now
             sdk.restart(effects).catch(console.error)
           }
-          if (!(await nodeIsReady(effects, node))) {
+          if (nodeAddressPending || !(await nodeIsReady(effects, node))) {
             nodeReadySince = null
             return waiting
           }
