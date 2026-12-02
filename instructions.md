@@ -18,9 +18,11 @@ LNbits posts a critical task after install. You can't start the service until it
 
 1. Install **LND**, **Core Lightning**, **phoenixd** or **Eclair** first and wait for it to be running and synced. With LND, unlock its wallet at least once — LNbits cannot reach it before that. With Eclair, run its **Set API Password** action first — LNbits authenticates with that password.
 2. Run the **Lightning Implementation** task and pick the node you installed. LNbits records the choice in its environment and starts depending on that node.
-3. Start LNbits. Open the **Web UI** interface, then create an account through the LNbits sign-up screen. **The first account you create becomes the super user** (admin) — do this from a trusted device and save the credentials somewhere safe.
+3. Start LNbits and wait for its **Web Interface** health check to pass.
+4. Run the **Create Super User** task. It shows the super user's (admin) username and password; save the password somewhere safe, since it is shown once.
+5. Open the **Web UI** interface and sign in with those credentials.
 
-Not using a node on this server? Pick **None / External** at step 2 instead, skip step 1, and set the funding source up yourself from the Admin UI once you've made the super user account.
+Not using a node on this server? Pick **None / External** at step 2 instead, skip step 1, and set the funding source up yourself from the Admin UI once you've signed in.
 
 ## Using LNbits
 
@@ -47,8 +49,9 @@ What that means in practice:
 
 ### Actions
 
-- **Lightning Implementation** — choose which node funds LNbits: LND, Core Lightning, phoenixd or Eclair on this server, or None / External. **Changing this after LNbits has been used wipes the LNbits database**, removing every account and wallet stored on this instance. Funds on the underlying Lightning node are unaffected, but anything that lived only in LNbits (extension data, internal wallets, invoices) is gone. Only use this when you really mean to start over.
-- **Reset Password** — generates a new random password for the super user and returns it once, masked and copyable. It asks for confirmation first, since your current password stops working. Use it if you've lost the super user password. Browsers and apps already signed in stay signed in unless you turn on **Sign Out All Sessions**, which signs out everyone and restarts LNbits; use it if you think someone else has access. Wallet API keys keep working either way, so regenerate any that may have leaked in LNbits. Turning it on breaks Zapwall receipts and Tunnel Me Out client notes made before the reset.
+- **Lightning Implementation** — choose which node funds LNbits: LND, Core Lightning, phoenixd or Eclair on this server, or None / External. **Changing this after LNbits has been used wipes the LNbits database**, removing every account and wallet stored on this instance. Funds on the underlying Lightning node are unaffected, but anything that lived only in LNbits (extension data, internal wallets, invoices) is gone. Only use this when you really mean to start over. Afterwards, run **Create Super User** again to sign in.
+- **Create Super User** — creates the super user (admin) account and shows its username and password once, masked and copyable. Run it once LNbits is running, after install or after changing the Lightning implementation.
+- **Reset Password** — generates a new random password for the super user and returns it once, masked and copyable. It asks for confirmation first, since your current password stops working. Use it if you've lost the super user password; before the super user exists, run **Create Super User** instead. Browsers and apps already signed in stay signed in unless you turn on **Sign Out All Sessions**, which signs out everyone and restarts LNbits; use it if you think someone else has access. Wallet API keys keep working either way, so regenerate any that may have leaked in LNbits. Turning it on breaks Zapwall receipts and Tunnel Me Out client notes made before the reset.
 
 ## Limitations
 

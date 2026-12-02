@@ -35,7 +35,7 @@
 
 ## Image and Container Runtime
 
-The image is upstream's with `sqlite3` added, since the package drives LNbits' own database directly for two operations.
+The image is upstream's with `sqlite3` added, since the package reads and writes LNbits' own database directly.
 
 | Property      | Value                                                           |
 | ------------- | --------------------------------------------------------------- |
@@ -44,7 +44,7 @@ The image is upstream's with `sqlite3` added, since the package drives LNbits' o
 | Command       | `uv --offline run --no-sync lnbits`                             |
 | Subcontainer  | `lnbits-sub` — the `primary` daemon, and the one to `attach` to |
 
-`sync-funding-settings` and the password action's short-lived `reset-pass` subcontainer use it; the action hashes the new password with the bcrypt in LNbits' own `/app/.venv`.
+`sync-funding-settings`, the password action's short-lived `reset-pass` subcontainer, and the short-lived `super-user-check` subcontainer (init, and the password action) use it; the password action hashes the new password with the bcrypt in LNbits' own `/app/.venv`.
 
 The build upgrades Debian's `ca-certificates` to distrust the compromised eMudhra certificate chains. It also replaces the Pillow in LNbits' `/app/.venv` with a release that fixes CVE-2026-112900, CVE-2026-112393 and CVE-2026-112403.
 
@@ -82,6 +82,8 @@ One model, and a second store the package has to reconcile against it.
 `LNBITS_ALLOWED_FUNDING_SOURCES` is LNbits' own restriction on what its admin UI may select, and the backend action owns it: set to the single chosen class for a managed node, and **removed** when the source is external, so LNbits falls through to its own set of every funding source it supports rather than a list this package would have to keep current. Removal is why that action rewrites the file instead of merging — a merge cannot drop a key — and why it does not blank the value instead, which LNbits reads as nothing allowed. LNbits treats the key as read-only: it comes from the environment and cannot be edited from inside the app.
 
 `HOST` is additionally forced to all interfaces on every start, so the server is reachable over the service bridge.
+
+**Generated once:** `FIRST_INSTALL_TOKEN`, a random 32-character token written by init whenever the file has none and never changed afterwards. LNbits' first-install endpoint accepts only a request carrying it, and only **Create Super User** sends it; the token is not shown anywhere. Changing it on a database that completed setup with it would make LNbits reset its admin settings.
 
 **Derived:** `LND_REST_ENDPOINT` is written by `main` from LND's own binding when LND is the backend, `PHOENIXD_API_ENDPOINT` / `PHOENIXD_API_PASSWORD` from phoenixd's binding and the `http-password` on its mount, and `ECLAIR_URL` / `ECLAIR_PASS` from Eclair's binding and the `password` on its mount. With any managed node, `FUNDING_SOURCE_MAX_RETRIES` is set to 1023 (see [Health Checks](#health-checks)). None of them is persisted to the file; all are computed on every start.
 
@@ -132,11 +134,11 @@ Install writes a `.env` configured for a **void wallet** — a deliberate placeh
 
 The order that matters: install and start LND, Core Lightning, phoenixd or Eclair first; with LND, unlock its wallet, and with Eclair, run its **Set API Password** action. Then run [Lightning Implementation](#actions). Choosing **None / External** needs none of that, and leaves the void wallet in the file while LNbits' own database carries whatever the user configures.
 
-The super-user account is created by LNbits itself on first visit, not by this package. After that, public sign-up is closed (`lnbits_allow_new_accounts`, an Admin UI setting stored in the database); further accounts come from the Admin UI's **Users** page or from the super user reopening sign-up.
+The super-user account is created by the [Create Super User](#create-super-user) action, which an `important` task prompts for once the service is running. LNbits' own first-visit setup page is still served until then, but it requires `FIRST_INSTALL_TOKEN`, which the user never sees. After that, public sign-up is closed (`lnbits_allow_new_accounts`, an Admin UI setting stored in the database); further accounts come from the Admin UI's **Users** page or from the super user reopening sign-up.
 
 ## Actions
 
-Two actions, both user-facing.
+Three actions, all user-facing.
 
 ### Lightning Implementation
 
@@ -148,25 +150,38 @@ Chooses which Lightning node LNbits uses — LND, Core Lightning, phoenixd, Ecla
 - **This is destructive when changed.** Switching to a different implementation **deletes LNbits' database**, and with it every LNbits account and wallet created against the previous one. The action does this itself, on the reasoning that those wallets are balances on a node that is no longer connected. **Funds are not lost** — they remain on the underlying Lightning node — but the LNbits accounts holding them do not survive.
 - **Repeat safety:** re-selecting the same implementation is a no-op; selecting a different one is the destructive path above.
 
+- **Also:** a real change raises the **Create Super User** task again, since the new database has no super user.
+
+### Create Super User
+
+Completes LNbits' first-install step: calls `PUT /api/v1/auth/first_install` on `127.0.0.1:5000` with `FIRST_INSTALL_TOKEN`, username `admin` and a generated 32-character password.
+
+- **Availability:** only while the service is running, and only useful before the super user exists; LNbits must already be listening (the **Web Interface** check passing), or the action fails and asks to retry.
+- **Repeat safety:** once the super user exists LNbits refuses the call, and the action says so and points to Reset Password; nothing changes.
+- **Outputs:** username (unmasked) and password (masked), both copyable. The password is not recoverable afterwards.
+
 ### Reset Password
 
-Generates a new password for the LNbits super user. Run it when locked out.
+Generates a new password for the LNbits super user. Run it when locked out. Before the super user exists it refuses and points to **Create Super User**.
 
 - **What it changes:** that account's password hash, written directly into LNbits' database. Existing sessions stay valid unless **Sign Out All Sessions** (off by default) is on: it deletes `data/.lnbits_auth_key_v1`, the key that signs every LNbits session token, and restarts the service so LNbits generates a new one. Wallet API keys are database values and are untouched either way. Extensions that derive data from that key lose it: Zapwall's receipt signatures and Tunnel Me Out's client-note hashes made before the rotation no longer verify.
 - **Availability:** only while the service is running.
 - **Confirmation:** asks before it runs, since the current password stops working.
 - **Repeat safety:** safe to re-run; each run generates a fresh password.
-- **Outputs:** the new password, masked and copyable. It is not recoverable afterwards.
+- **Outputs:** the new 32-character password, masked and copyable. It is not recoverable afterwards.
 
 ## Tasks
 
-One task, raised at install.
+Two tasks.
 
-| Task                     | Severity   | Raised when | Cleared when    |
-| ------------------------ | ---------- | ----------- | --------------- |
-| Lightning Implementation | `critical` | At install  | The action runs |
+| Task                     | Severity    | Raised when                                                                                               | Cleared when    |
+| ------------------------ | ----------- | --------------------------------------------------------------------------------------------------------- | --------------- |
+| Lightning Implementation | `critical`  | At install                                                                                                | The action runs |
+| Create Super User        | `important` | Any init with no database, or whose super user has not completed setup; a Lightning Implementation change | The action runs |
 
 `critical` because until a backend is chosen the configured wallet is a void one — LNbits would run, but no wallet in it could send or receive. Choosing None / External clears the task in the same way; what funds LNbits after that is the user's to configure.
+
+Create Super User is `important`, not `critical`, because its action needs LNbits running; until it runs, LNbits' first-install endpoint stays closed to anything without the token.
 
 ## Health Checks
 
@@ -180,7 +195,9 @@ The grace period covers LNbits' startup, which loads its extensions before bindi
 
 **With a managed node, LNbits waits for it.** LNbits tests its funding source while it starts and binds port 5000 only after the test passes or its retries run out, when it falls back to a void wallet. It retries about once a minute, and the package sets its retry budget, `FUNDING_SOURCE_MAX_RETRIES`, to 1023 — the most its back-off arithmetic survives, about 17 hours — so LNbits keeps waiting rather than falling back. LNbits reads that budget from its environment alone: the **Max Retries** field on its admin Funding page is saved but has no effect. While the port is still closed after the grace period and the node's own package reports it not ready (LND's `sync-progress` still `starting`; Core Lightning's `lightningd`, Eclair's `eclair` or phoenixd's `primary` not passing), the check reports `loading` with **Waiting for <node>**, so StartOS shows the service running. LNbits opens by itself within about a minute of the node answering. If the node reports ready and the port is still closed three minutes later, the check fails with **The web interface is not ready**, and the service log shows what LNbits is retrying. After 12 hours of waiting the package restarts LNbits, before its retries can run out.
 
-**With Core Lightning, LNbits is not launched until Core Lightning answers.** LNbits builds its Core Lightning wallet by calling the RPC socket, and a refused call sends it straight to a void wallet without spending any of its retries. `primary`'s exec therefore polls Core Lightning's `lightningd` check (a `lightning-cli getinfo`) every 5 seconds and runs `lnbits` only once it passes; meanwhile the port is closed, and the check above reports **Waiting for Core Lightning** as for any node.
+**With LND or Core Lightning, LNbits is not launched until the node's address is known**, so it cannot fall back to a void wallet in the meantime; the check reports **Waiting for <node>**. LND's appears at its first unlock; Core Lightning's once CLNRest is enabled and the rune exists. Either appearing restarts the service.
+
+**With Core Lightning, LNbits is also not launched until Core Lightning answers.** LNbits builds its Core Lightning wallet by calling the RPC socket, and a refused call sends it straight to a void wallet without spending any of its retries. `primary`'s exec therefore polls Core Lightning's `lightningd` check (a `lightning-cli getinfo`) every 5 seconds and runs `lnbits` only once it passes; meanwhile the port is closed, and the check above reports **Waiting for Core Lightning** as for any node.
 
 **Once LNbits has connected, the check stops following the node.** LNbits keeps its backend through a node outage and reconnects by itself, so the check stays green while the node is away.
 
@@ -192,7 +209,7 @@ The `main` volume is copied wholesale — `sdk.Backups.ofVolumes('main')`. No du
 
 - **Included:** `.env` with the backend selection, and LNbits' database with every account, wallet, and extension's data.
 - **Not included:** anything belonging to the Lightning node. Channels and funds are that package's backup.
-- **Restore:** complete on this side, and no task is raised since the backend selection comes back. The same node must be present — and, for LND, unlocked — before LNbits is usable, and the funding-settings oneshot re-points the restored database at the current mount paths on the first start. An external source is restored with the database that holds it, credentials included.
+- **Restore:** complete on this side, and the Lightning Implementation task is not raised since the backend selection comes back. The same node must be present — and, for LND, unlocked — before LNbits is usable, and the funding-settings oneshot re-points the restored database at the current mount paths on the first start. An external source is restored with the database that holds it, credentials included.
 
 ## Limitations and Differences
 
@@ -219,10 +236,11 @@ architectures:
 subcontainers:
   - lnbits-sub # the running daemon
   - reset-pass # temporary; the Reset Password action
+  - super-user-check # temporary; init and Reset Password read the super user's setup state
 volumes:
   main: /app/data
 file_models:
-  - /app/data/.env
+  - /app/data/.env # FIRST_INSTALL_TOKEN generated once, never rotated
 startos_managed_env_vars: # set by main on the daemon, on top of .env
   - HOST
   - LND_REST_ENDPOINT
@@ -244,9 +262,11 @@ interfaces:
   ui: { type: ui, port: 5000 }
 actions:
   - set-lightning-implementation # destructive when the backend changes
-  - reset-password # only-running
+  - create-super-user # only-running; returns admin username and password
+  - reset-password # only-running; refuses before the super user exists
 tasks:
   - { action: set-lightning-implementation, severity: critical }
+  - { action: create-super-user, severity: important }
 health_checks:
   - primary # the daemon's ready check, displayed "Web Interface"; "Waiting for <node>" while LNbits waits
 ```
