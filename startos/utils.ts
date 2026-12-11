@@ -62,7 +62,7 @@ export async function nodeIsReady(effects: T.Effects, node: FundingNode) {
 }
 
 export const mainMounts = sdk.Mounts.of().mountVolume({
-  volumeId: 'main',
+  volume: sdk.volumes.main,
   mountpoint: '/app/data',
   readonly: false,
   subpath: null,
