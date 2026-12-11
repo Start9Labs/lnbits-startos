@@ -257,7 +257,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
       ready: {
         display: i18n('Web Interface'),
         gracePeriod,
-        fn: async () => {
+        fn: async (signal) => {
           const web = await sdk.healthCheck.checkPortListening(
             effects,
             uiPort,
@@ -266,7 +266,8 @@ export const main = sdk.setupMain(async ({ effects }) => {
               errorMessage: i18n('The web interface is not ready'),
             },
           )
-          if (!node) return web
+          // An aborted probe must not request a restart.
+          if (signal.aborted || !node) return web
           const waiting = {
             result: 'loading' as const,
             message: i18n('Waiting for ${node}', { node: i18n(node.name) }),
@@ -282,7 +283,10 @@ export const main = sdk.setupMain(async ({ effects }) => {
             closedSince = now
             sdk.restart(effects).catch(console.error)
           }
-          if (nodeAddressPending || !(await nodeIsReady(effects, node))) {
+          const nodeReady =
+            !nodeAddressPending && (await nodeIsReady(effects, node))
+          if (signal.aborted) return web
+          if (!nodeReady) {
             nodeReadySince = null
             return waiting
           }
